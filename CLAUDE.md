@@ -18,6 +18,7 @@ Read the verdict line, not the exit code: `VERDICT: PASS (<gates> gates, <contro
 - **The page may change the mallets' speed scales, nothing else of the physics the networks see.** `malletSpeedScale0/1` handicap a side; the observation's scales (`puckMaxSpeed`, `malletMaxSpeed`) stay as trained, or a network would be fed inputs on a different scale.
 - **The run record is written by `tools/train.ts` only.** `records/runs.jsonl` is append-only; never edit a line, and never delete a failed run. A figure quoted in a document names the run id it came from.
 - **Evaluation seeds are below 2^31; training seeds have the top bit set** (`trainingSeed` in `src/evolve.ts`). Keep them disjoint.
+- **Pinning lets the evaluation choose one training opponent.** With `pinBest` (`--pin`, the page's "Pinned"), the champion with the best evaluation is kept as an opponent for good (`docs/PINNED.md`). Its runs' evaluations are then not wholly unseen; the confirmation on fresh seeds is, so a time to the bar is always read from the confirmation.
 - **The reference forward pass imports nothing** (`src/net_ref.ts`); the `ref-independent` gate holds it.
 - **`src/` and `web/` must run in a browser**: no `node:` imports there; the build refuses one by name (`BUILD-NODE-IMPORT`). Node-only code goes in `tools/`. `web/live.ts` and `web/layout.ts` touch no DOM, so the front door can hold them.
 - **There is one training loop**, `src/trainer.ts`, with a worker's work in `src/workerCore.ts`. `tools/train.ts` runs it over Node worker threads and the page runs it over Web Workers. Change training there and both follow; the `trainer` gate holds that it repeats seed for seed and never loses its champion.
@@ -34,7 +35,7 @@ Every push to `main` deploys to GitHub Pages (`.github/workflows/pages.yml`):
 2. `tools/build.ts` builds `dist/`, and `dist/BUILD` gets the commit's SHA.
 3. The deploy job publishes it.
 
-So a push is a release, and pushes still wait for Logan's word. A cancelled run is not a pass. To see what is live, read `https://loganw234.github.io/ML-AirHockey/BUILD` and compare it with the commit you expect.
+So a push is a release, and pushes still wait for Logan's word. A cancelled run is not a pass. A numbered release is an annotated tag, `vX.Y.Z`, on a commit `main` has deployed, also on Logan's word; `v1.0.0` was the first, 2026-12-01. To see what is live, read `https://loganw234.github.io/ML-AirHockey/BUILD` and compare it with the commit you expect.
 
 ## The genome layout
 

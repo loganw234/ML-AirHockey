@@ -34,6 +34,10 @@ export class Trainer {
   readonly hof: Float32Array[] = [];
   pop: Float32Array[];
   gen = 0;
+  // The best champion by evaluation, when evo.pinBest is set: kept apart from the hall of fame, so
+  // nothing evicts it, and played by every genome every generation.
+  pinned: Float32Array | null = null;
+  pinnedRate = -Infinity;
   private hofRng: Rng;
 
   constructor(evo: EvoConfig, runSeed: number, backend: Backend) {
@@ -46,12 +50,27 @@ export class Trainer {
     this.hofRng = makeRng(hashSeed(this.runSeed, 0x40f));
   }
 
+  // Whoever evaluates a champion against the reference bot offers the result here. With evo.pinBest set, a
+  // win rate above the pinned one's pins that genome in its place. Returns whether it was pinned.
+  offerEvaluated(genome: Float32Array, rate: number): boolean {
+    if (!this.evo.pinBest || !(rate > this.pinnedRate)) return false;
+    this.pinned = new Float32Array(genome);
+    this.pinnedRate = rate;
+    return true;
+  }
+
+  // The opponents a generation plays: the hall of fame, then the pinned champion if there is one.
+  opponents(): { list: Float32Array[]; pin: number } {
+    return this.pinned ? { list: [...this.hof, this.pinned], pin: this.hof.length } : { list: this.hof, pin: -1 };
+  }
+
   async generation(): Promise<Generation> {
     const t0 = now();
     const { evo, pop, hof } = this;
     const gen = this.gen;
-    const tasks = planGeneration(evo, this.runSeed, gen, hof.length);
-    const r = await this.backend.play(evo, this.len, pop, hof, tasks);
+    const opp = this.opponents();
+    const tasks = planGeneration(evo, this.runSeed, gen, hof.length, opp.pin);
+    const r = await this.backend.play(evo, this.len, pop, opp.list, tasks);
     // Summed in task order, so the result does not depend on how the work was split.
     const fitness = new Float64Array(evo.popSize);
     tasks.forEach((t, k) => { fitness[t.individual] += r.fitness[k]; });
@@ -61,8 +80,8 @@ export class Trainer {
     let rescored = false;
     if (evo.rescoreTop > 0 && hof.length > 0) {
       const top = order.slice(0, Math.min(evo.rescoreTop, pop.length));
-      const rt = planRescore(evo, this.runSeed, gen, top, hof.length);
-      const rr = await this.backend.play(evo, this.len, pop, hof, rt);
+      const rt = planRescore(evo, this.runSeed, gen, top, hof.length, opp.pin);
+      const rr = await this.backend.play(evo, this.len, pop, opp.list, rt);
       steps += rr.steps;
       const score = new Map<number, number>();
       rt.forEach((t, k) => score.set(t.individual, (score.get(t.individual) ?? 0) + rr.fitness[k]));

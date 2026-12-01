@@ -4,13 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ML Air Hockey</title>
-<meta name="description" content="Play air hockey against a small neural network, and change its weights while it plays.">
+<meta name="description" content="Play air hockey against a small neural network, watch it learn from zero, and change its weights while it plays.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ML Air Hockey">
+<meta property="og:description" content="Play air hockey against a small neural network, watch it learn from zero, and change its weights while it plays.">
+<link rel="icon" href="web/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="web/style.css">
 </head>
 <body>
 <header class="top">
   <h1>ML Air Hockey</h1>
-  <p class="sub">A small neural network plays the top end. Play the bottom yourself by moving your pointer over the table, or give the bottom to another player and watch.</p>
+  <p class="sub">A small neural network plays the top end. Play the bottom yourself by moving your pointer or a finger over the table, or give the bottom to another player and watch.</p>
 </header>
 <main class="layout">
   <section id="play" class="play">
@@ -19,7 +23,7 @@
       <span id="status" class="status" aria-live="polite"></span>
       <span class="who ai"><b id="score-ai">0</b> AI</span>
     </div>
-    <canvas id="table" aria-label="The air hockey table. Your mallet follows your pointer."></canvas>
+    <canvas id="table" aria-label="The air hockey table. Your mallet follows your pointer or finger."></canvas>
     <div class="controls">
       <button id="pause" type="button">Pause</button>
       <button id="step" type="button" disabled title="Advance one sixtieth of a second while paused">Step</button>
@@ -46,6 +50,7 @@
         <label for="train-method">Method</label>
         <select id="train-method">
           <option value="steady">Steady: re-scored champions</option>
+          <option value="pinned">Pinned: the best so far stays an opponent (slower in tests)</option>
           <option value="baseline">Baseline: Phase 0's method</option>
         </select>
         <label class="check"><input type="checkbox" id="train-follow" checked> Top player follows the best so far</label>
@@ -106,6 +111,9 @@
     <div id="edits" class="edits"></div>
   </section>
 </main>
+<footer class="foot">
+  <p class="muted small"><a href="https://github.com/loganw234/ML-AirHockey">Source on GitHub</a>, with how each figure on this page was measured and the record of every training run behind it. MIT licence. <span id="build"></span></p>
+</footer>
 <script type="module" src="web/main.js"></script>
 </body>
 </html>

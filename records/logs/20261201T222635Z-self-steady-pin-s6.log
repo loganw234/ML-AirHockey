@@ -1,0 +1,36 @@
+run 20261201T222635Z-self-steady-pin-s6: regime self, sizes [10,16,2], pop 96, sigma 0.05, hof uniform, rescore 8x16, pin true, 6 workers, budget 480 s, table-v2
+gen    0  train    0.4 s  vs ref   0.0% (0-200-0)  vs statue  70%  1.41 M steps/s  pinned
+gen   74  train   15.2 s  vs ref   0.0% (0-200-0)  vs statue   0%  2.31 M steps/s
+gen  146  train   30.1 s  vs ref   1.0% (2-196-2)  vs statue  98%  2.38 M steps/s  pinned
+gen  210  train   45.2 s  vs ref   8.0% (16-128-56)  vs statue 100%  2.33 M steps/s  pinned
+gen  269  train   60.2 s  vs ref   0.0% (0-200-0)  vs statue  40%  2.38 M steps/s
+gen  328  train   75.2 s  vs ref   0.0% (0-200-0)  vs statue   0%  2.47 M steps/s
+gen  385  train   90.1 s  vs ref   1.0% (2-180-18)  vs statue   0%  2.41 M steps/s
+gen  444  train  105.2 s  vs ref   1.0% (2-189-9)  vs statue  94%  2.35 M steps/s
+gen  501  train  120.1 s  vs ref   1.5% (3-196-1)  vs statue  91%  2.34 M steps/s
+gen  560  train  135.0 s  vs ref   1.0% (2-189-9)  vs statue  92%  2.29 M steps/s
+gen  617  train  150.1 s  vs ref   7.0% (14-172-14)  vs statue  88%  2.21 M steps/s
+gen  674  train  165.1 s  vs ref   4.5% (9-175-16)  vs statue  67%  2.29 M steps/s
+gen  732  train  180.2 s  vs ref   1.0% (2-181-17)  vs statue  24%  2.39 M steps/s
+gen  789  train  195.2 s  vs ref   5.0% (10-157-33)  vs statue  59%  2.38 M steps/s
+gen  845  train  210.1 s  vs ref  22.0% (44-104-52)  vs statue  46%  2.36 M steps/s  pinned
+gen  896  train  225.0 s  vs ref   5.0% (10-174-16)  vs statue  52%  2.12 M steps/s
+gen  950  train  240.1 s  vs ref   8.5% (17-161-22)  vs statue  71%  2.20 M steps/s
+gen 1005  train  255.1 s  vs ref   5.0% (10-166-24)  vs statue  77%  2.27 M steps/s
+gen 1059  train  270.1 s  vs ref   2.0% (4-190-6)  vs statue  81%  2.23 M steps/s
+gen 1112  train  285.0 s  vs ref   2.0% (4-184-12)  vs statue  68%  2.21 M steps/s
+gen 1166  train  300.3 s  vs ref   0.0% (0-200-0)  vs statue  99%  2.16 M steps/s
+gen 1220  train  315.1 s  vs ref  14.0% (28-150-22)  vs statue  93%  2.19 M steps/s
+gen 1273  train  330.3 s  vs ref  27.0% (54-75-71)  vs statue  98%  2.13 M steps/s  pinned
+gen 1320  train  345.0 s  vs ref   2.5% (5-191-4)  vs statue  88%  1.98 M steps/s
+gen 1366  train  360.1 s  vs ref   4.0% (8-172-20)  vs statue  53%  1.91 M steps/s
+gen 1411  train  375.3 s  vs ref   0.0% (0-200-0)  vs statue  75%  1.84 M steps/s
+gen 1460  train  390.2 s  vs ref   0.0% (0-200-0)  vs statue  63%  1.86 M steps/s
+gen 1502  train  405.1 s  vs ref   0.5% (1-194-5)  vs statue  60%  1.70 M steps/s
+gen 1543  train  420.1 s  vs ref   2.5% (5-190-5)  vs statue  86%  1.68 M steps/s
+gen 1583  train  435.1 s  vs ref   1.5% (3-195-2)  vs statue  91%  1.66 M steps/s
+gen 1628  train  450.1 s  vs ref   1.0% (2-192-6)  vs statue  85%  1.87 M steps/s
+gen 1677  train  465.1 s  vs ref  16.0% (32-98-70)  vs statue  81%  1.98 M steps/s
+gen 1729  train  480.1 s  vs ref   4.5% (9-152-39)  vs statue  84%  2.08 M steps/s
+NOT REACHED within 480 s (1730 generations)
+recorded in records/runs.jsonl as 20261201T222635Z-self-steady-pin-s6; checkpoints in out/20261201T222635Z-self-steady-pin-s6/

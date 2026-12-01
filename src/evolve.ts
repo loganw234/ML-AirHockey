@@ -4,6 +4,9 @@
 // Who a genome plays depends on the regime:
 // - 'self': past champions only (a hall of fame); in generation 0, other members of the population.
 //   The reference bot is never an opponent, so beating it is a test the model was not trained on.
+//   With pinBest, though, the best champion so far by evaluation against the reference bot is kept as an
+//   opponent for good, so the evaluation has a say in who the model trains against; only the confirmation
+//   on fresh seeds then stays wholly unseen.
 // - 'mixed': as 'self', but each match is against the reference bot with probability refShare.
 //   A run in this regime has trained against its own yardstick, and its record says so.
 //
@@ -37,6 +40,10 @@ export interface EvoConfig {
   // and the champion is the best of them on that. 0 names the champion by fitness alone (Phase 0's way).
   rescoreTop: number;
   rescoreMatches: number;
+  // The best champion by evaluation, pinned (docs/PINNED.md): whoever evaluates offers each result to the
+  // trainer, the best so far is kept apart from the hall of fame where nothing evicts it, every genome
+  // plays it in the first of its matches each generation, and it heads the re-scoring panel.
+  pinBest: boolean;
 }
 
 export const DEFAULT_EVO: Readonly<EvoConfig> = Object.freeze({
@@ -56,10 +63,14 @@ export const DEFAULT_EVO: Readonly<EvoConfig> = Object.freeze({
   hofSampling: 'latest-half' as const,
   rescoreTop: 0,
   rescoreMatches: 16,
+  pinBest: false,
 });
 
 // The settings "steadier" adds to the defaults (docs/STEADY.md).
 export const STEADY_EVO: Readonly<Partial<EvoConfig>> = Object.freeze({ hofSampling: 'uniform' as const, rescoreTop: 8, rescoreMatches: 16 });
+
+// What pinning the best champion adds to steady (docs/PINNED.md).
+export const PIN_EVO: Readonly<Partial<EvoConfig>> = Object.freeze({ pinBest: true });
 
 export const OPP_PEER = 0, OPP_HOF = 1, OPP_REF = 2;
 
@@ -74,13 +85,15 @@ export function trainingSeed(runSeed: number, gen: number, individual: number, m
   return (hashSeed(runSeed, gen, individual, match) | 0x80000000) >>> 0;
 }
 
-export function planGeneration(evo: EvoConfig, runSeed: number, gen: number, hofCount: number): Task[] {
+// `pin` is the pinned champion's index among the opponents (after the hall of fame's hofCount), or -1.
+export function planGeneration(evo: EvoConfig, runSeed: number, gen: number, hofCount: number, pin = -1): Task[] {
   const rng = makeRng(hashSeed(runSeed, gen, 0x0a11));
   const tasks: Task[] = [];
   for (let i = 0; i < evo.popSize; i++) {
     for (let m = 0; m < evo.matchesPerEval; m++) {
       let oppKind: number, oppIndex: number;
-      if (evo.regime === 'mixed' && rng() < evo.refShare) { oppKind = OPP_REF; oppIndex = 0; }
+      if (pin >= 0 && m === 0) { oppKind = OPP_HOF; oppIndex = pin; }
+      else if (evo.regime === 'mixed' && rng() < evo.refShare) { oppKind = OPP_REF; oppIndex = 0; }
       else if (hofCount === 0) {
         oppKind = OPP_PEER;
         oppIndex = Math.floor(rng() * (evo.popSize - 1));
@@ -97,10 +110,12 @@ export function planGeneration(evo: EvoConfig, runSeed: number, gen: number, hof
 
 // Re-scoring the top genomes: every one plays the same matches, against a panel of up to eight past
 // champions spread evenly across the hall of fame, on the same seeds, so they are compared like for like.
-export function planRescore(evo: EvoConfig, runSeed: number, gen: number, top: readonly number[], hofCount: number): Task[] {
-  const panel: number[] = [];
-  const P = Math.min(8, hofCount);
-  for (let p = 0; p < P; p++) panel.push(Math.floor((p * hofCount) / P));
+// A pinned champion takes the panel's first place, and the rest spread over the hall of fame.
+export function planRescore(evo: EvoConfig, runSeed: number, gen: number, top: readonly number[], hofCount: number, pin = -1): Task[] {
+  const panel: number[] = pin >= 0 ? [pin] : [];
+  const spread = Math.min(8 - panel.length, hofCount);
+  for (let p = 0; p < spread; p++) panel.push(Math.floor((p * hofCount) / spread));
+  const P = panel.length;
   const tasks: Task[] = [];
   for (const i of top) {
     for (let m = 0; m < evo.rescoreMatches; m++) {

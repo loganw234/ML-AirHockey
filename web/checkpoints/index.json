@@ -1,34 +1,42 @@
 [
   {
-    "file": "20261126T140230Z-self-s3-gen-0.json",
-    "label": "Generation 0 (0 s of training): beat the reference bot 0.0% (ref-v1, table-v1)",
-    "run": "20261126T140230Z-self-s3",
+    "file": "20261126T153052Z-self-steady-s3-gen-0.json",
+    "label": "Generation 0 (0 s of training): beat the reference bot 0.0% (ref-v1, table-v2)",
+    "run": "20261126T153052Z-self-steady-s3",
     "gen": 0,
     "vsRefRate": 0,
     "confirmRate": null
   },
   {
-    "file": "20261126T140230Z-self-s3-gen-257.json",
-    "label": "Generation 257 (45 s of training): beat the reference bot 60.0% (ref-v1, table-v1)",
-    "run": "20261126T140230Z-self-s3",
-    "gen": 257,
-    "vsRefRate": 0.6,
+    "file": "20261126T153052Z-self-steady-s3-gen-154.json",
+    "label": "Generation 154 (30 s of training): beat the reference bot 23.5% (ref-v1, table-v2)",
+    "run": "20261126T153052Z-self-steady-s3",
+    "gen": 154,
+    "vsRefRate": 0.235,
     "confirmRate": null
   },
   {
-    "file": "20261126T140230Z-self-s3-gen-731.json",
-    "label": "Generation 731 (135 s of training): beat the reference bot 10.0% (ref-v1, table-v1)",
-    "run": "20261126T140230Z-self-s3",
-    "gen": 731,
-    "vsRefRate": 0.1,
+    "file": "20261126T153052Z-self-steady-s3-gen-229.json",
+    "label": "Generation 229 (45 s of training): beat the reference bot 3.5% (ref-v1, table-v2)",
+    "run": "20261126T153052Z-self-steady-s3",
+    "gen": 229,
+    "vsRefRate": 0.035,
     "confirmRate": null
   },
   {
-    "file": "20261126T140230Z-self-s3-gen-1141.json",
-    "label": "Generation 1141 (210 s of training): beat the reference bot 75.5%, confirmed (ref-v1, table-v1)",
-    "run": "20261126T140230Z-self-s3",
-    "gen": 1141,
-    "vsRefRate": 0.745,
-    "confirmRate": 0.755
+    "file": "20261126T153052Z-self-steady-s3-gen-298.json",
+    "label": "Generation 298 (60 s of training): beat the reference bot 80.0%, confirmed (ref-v1, table-v2)",
+    "run": "20261126T153052Z-self-steady-s3",
+    "gen": 298,
+    "vsRefRate": 0.765,
+    "confirmRate": 0.8
+  },
+  {
+    "file": "20261126T153052Z-self-steady-s3-gen-1543.json",
+    "label": "Generation 1543 (360 s of training): beat the reference bot 98.5% (ref-v1, table-v2)",
+    "run": "20261126T153052Z-self-steady-s3",
+    "gen": 1543,
+    "vsRefRate": 0.985,
+    "confirmRate": null
   }
 ]

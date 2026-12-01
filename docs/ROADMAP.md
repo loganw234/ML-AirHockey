@@ -62,6 +62,29 @@ Then:
 - `.github/workflows/pages.yml` runs the front door on every push and pull request. On `main`, once that has passed, it builds `dist/` and deploys it, with `BUILD` naming the commit.
 - The site is https://loganw234.github.io/ML-AirHockey/.
 
+**2026-12-01:**
+
+> Add the best champion to the hall of fame permanently as well as going over any smaller wrap up items for a v1.0 release
+
+*The lead's reading:* "the best champion" is the one the page already shows as the best so far: the champion with the highest win rate against the reference bot in any evaluation. "Permanently" means nothing evicts it. It is measured against steady under a protocol written before its runs, [PINNED.md](PINNED.md), which decides whether it becomes the page's default. The v1.0 release itself, a tag and its push, waits for Logan's word like every push.
+
+*What was done, the same day:*
+- **Pinning was built and checked.** It is in the shared loop, so the page and the headless trainer both have it, and the trainer gate has a control for the obvious wrong version: the champion put in the ordinary hall of fame, where it is evicted.
+- **It failed its rule.** It held 30.0% against steady's 57.6%, and two of its three runs did not reach the bar ([PINNED.md](PINNED.md)). Steady stays the default, and the page offers "Pinned" marked as slower in tests.
+- **The ladder is new.** It now comes from a run on the rounded table, `20261126T153052Z-self-steady-s3`, with five generations: 0, 154, 229 (a collapse), 298 (the first confirmed) and 1543 (its best). The old ladder came from a run on the square table.
+- **Wrap-up for v1.0:**
+  - a loaded checkpoint file keeps its place in both player menus, and cancelling the file dialog leaves the menu as it was;
+  - a browser that cannot start the training workers says so;
+  - a favicon, link-preview tags, touch wording, and a footer linking to the source and naming the deployed commit;
+  - stale counts and phases fixed in the README and this file;
+  - `package.json` at 1.0.0.
+
+**2026-12-01, after reading the results:**
+
+> Keep pinned as an option, commit, push and tag v1.0.0
+
+*What was done:* the page keeps "Pinned" as a method. The work was committed and pushed to `main`, which deployed it, and the commit was tagged `v1.0.0`, with the tag pushed.
+
 ## Standing rules (proposed by the lead, carried from Logan's other projects; not yet confirmed for this one)
 
 - Commit and push only on Logan's word.
@@ -74,7 +97,10 @@ Then:
 
 - **Phase 0, the headless spike (2026-11-26).** A simulator, a small network, a reference bot, an evolutionary trainer, and the measurement: how many generations, and how many minutes on this desktop, until the champion beats the reference bot in 70% of matches. Its protocol is [PHASE0.md](PHASE0.md).
 - **Phase 0, measured (2026-11-26):** 3.5, 6.0 and 6.75 minutes of training to 70% in three runs on the desktop; the curve swings widely. Details in [PHASE0.md](PHASE0.md), results section.
-- **Phase 1, begun 2026-11-26, while Phase 0's runs went, at Logan's suggestion ("are we able to work on the visual portion somewhat?").** Done so far: play against a ladder of four generations from run `20261126T140230Z-self-s3`, a random network or the scripted bots, with the network drawn live beside the table and every weight, bias and neuron editable while it plays. Not yet: training in the browser, the deploy to GitHub Pages.
-- **Phase 1, the playable page (as first planned).** The same code in the browser on GitHub Pages: play against any generation, watch training from zero if Phase 0 says it is fast enough, and a ladder of shipped checkpoints if it is not.
-- **Phase 2, the explorer (not begun).** The network drawn beside the table with live activations; drag a weight or switch off a neuron and see the play change; an overlay of where the model would move for each puck position.
+- **Phase 1, the playable page, begun 2026-11-26 while Phase 0's runs went, at Logan's suggestion ("are we able to work on the visual portion somewhat?").** Done on 2026-11-26:
+  - play against a generation ladder, a random network or the scripted bots, or watch AI against AI;
+  - training from zero in the browser, fast enough to watch;
+  - the deploy to GitHub Pages.
+- **Phase 2, the explorer, done on the way in Phase 1:** the network drawn beside the table with live activations, and any weight, bias or neuron changed while it plays, each with a measured explanation. Not done: an overlay of where the model would move for each puck position.
+- **v1.0, 2026-12-01:** pinning the best champion tried and measured, and not made the default ([PINNED.md](PINNED.md)); a ladder from the rounded table; the wrap-up items.
 - **Later, not planned:** learning from recorded human games (held by answer 4).

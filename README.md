@@ -12,8 +12,10 @@ It is a toy, on purpose ("less 'scientific bit exact determinism' and more 'ML t
 
 **Steadier learning, measured the same day.** Re-scoring each generation's champion before naming it made the curve climb higher and hold longer, though it still collapses at times. Steady reached 70% in a median of 150 s against the baseline's 315 s, over three runs each on the rounded table, and is now the default ([docs/STEADY.md](docs/STEADY.md)).
 
+**Pinning the best champion, measured 2026-12-01, did not help.** Keeping the best champion so far as a permanent opponent held its level less well than steady, and two of its three runs never reached 70% ([docs/PINNED.md](docs/PINNED.md)). The page offers it, marked as slower in tests.
+
 **The page.** You can:
-- play against a ladder of generations, or watch AI against AI;
+- play against a ladder of generations from one training run on the current table, or watch AI against AI;
 - edit the network's weights while it plays, with each part's effect measured and explained;
 - train a network from scratch in the browser. Once, in Chrome on the desktop it was written on, it reached the 70% bar after 4:25 of training, confirmed on 400 fresh matches.
 
@@ -23,7 +25,7 @@ It is a toy, on purpose ("less 'scientific bit exact determinism' and more 'ML t
 
     node tools/check.ts        # or: npm run check
 
-It runs every gate, then each gate's negative control: the same gate against a planted fault, which must fail. Read the last line. `VERDICT: PASS (14 gates, 18 controls)` means everything held. It took 1.1 to 1.4 s on 2026-11-26 on the desktop it was written on. Nothing is cached, and nothing needs installing: Node 22.18 or later runs the TypeScript directly.
+It runs every gate, then each gate's negative control: the same gate against a planted fault, which must fail. Read the last line. `VERDICT: PASS (<gates> gates, <controls> controls)` means everything held; the counts come from the list of checks itself. It takes about two seconds (1.8 s on 2026-12-01, on the desktop it was written on). Nothing is cached, and nothing needs installing: Node 22.18 or later runs the TypeScript directly.
 
 ## The page
 
@@ -38,8 +40,9 @@ The top player is a network from the generation ladder, a random network, a chec
 
     node tools/train.ts --regime self --seed 1 --budget 480
     node tools/train.ts --steady --seed 1 --budget 480 --no-stop --protocol docs/STEADY.md
+    node tools/train.ts --steady --pin --seed 4 --budget 480 --no-stop --protocol docs/PINNED.md
     node tools/summarize.ts
-    node tools/summarize.ts --steady
+    node tools/summarize.ts --protocol docs/PINNED.md
 
 Each run appends a line to [records/runs.jsonl](records/runs.jsonl), with the machine, the code's hash, the settings and the learning curve, and leaves its checkpoints in `out/` (not committed).
 
@@ -48,7 +51,7 @@ Each run appends a line to [records/runs.jsonl](records/runs.jsonl), with the ma
 - `src/`: everything the browser shares. `config.ts` (the table), `sim.ts` (physics), `obs.ts` (what a player sees), `net.ts` (the network), `net_ref.ts` (its slow reference), `bots.ts` (the reference bot and the statue), `match.ts`, `evaluate.ts`, `evolve.ts`, `trainer.ts` (the one training loop), `workerCore.ts` (a worker's work), `checkpoint.ts`.
 - `web/`: the page. `live.ts` (a match one step at a time, held against `playMatch`), `table.ts`, `netview.ts`, `layout.ts` (where a weight sits in the genome, held against the forward pass), `explain.ts` (the measured explanations), `training.ts`, `trainer-worker.ts` and `chart.ts` (training in the page), `main.ts`, and `checkpoints/` (the ladder).
 - `tools/`: Node only. `check.ts` (the front door), `train.ts` and `worker.ts` (the trainer), `summarize.ts`, `ladder.ts`, `build.ts`, `serve.ts`.
-- `docs/`: the roadmap with Logan's decisions in Logan's own words, and the Phase 0 protocol and results.
+- `docs/`: the roadmap with Logan's decisions in Logan's own words, and each measurement's protocol, written before its runs, with its results: [PHASE0.md](docs/PHASE0.md), [STEADY.md](docs/STEADY.md), [PINNED.md](docs/PINNED.md).
 
 ## Licence
 

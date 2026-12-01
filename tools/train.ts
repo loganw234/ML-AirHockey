@@ -2,7 +2,7 @@
 // takes to beat the reference bot in EVAL.bar of matches. Every run appends one line to
 // records/runs.jsonl, written here and never by hand, and leaves its checkpoints under out/<run id>/.
 //
-//   node tools/train.ts [--regime self|mixed] [--steady] [--rescore 8] [--rescore-matches 16]
+//   node tools/train.ts [--regime self|mixed] [--steady] [--pin] [--rescore 8] [--rescore-matches 16]
 //                       [--hof latest-half|uniform] [--workers 6] [--budget 480] [--eval-every 15]
 //                       [--seed 1] [--hidden 16] [--pop 96] [--sigma 0.05] [--matches 6]
 //                       [--protocol docs/STEADY.md] [--no-stop] [--note "text"]
@@ -21,7 +21,7 @@ import { makeNet } from '../src/net.ts';
 import { toCheckpoint } from '../src/checkpoint.ts';
 import { REFERENCE_BOT_VERSION } from '../src/bots.ts';
 import { TABLE_VERSION } from '../src/config.ts';
-import { DEFAULT_EVO, STEADY_EVO } from '../src/evolve.ts';
+import { DEFAULT_EVO, STEADY_EVO, PIN_EVO } from '../src/evolve.ts';
 import type { EvoConfig, Task } from '../src/evolve.ts';
 import { EVAL, evalSeeds, emptyTally, addTally, winRate } from '../src/evaluate.ts';
 import type { Tally } from '../src/evaluate.ts';
@@ -44,7 +44,7 @@ const regime = arg('regime', 'self');
 if (regime !== 'self' && regime !== 'mixed') throw new Error(`ARG-REGIME: --regime is self or mixed, not ${regime}`);
 const hidden = arg('hidden', '16').split(',').map(Number);
 if (!hidden.every((n) => Number.isInteger(n) && n > 0)) throw new Error('ARG-HIDDEN: --hidden takes layer sizes like 16 or 16,16');
-const base: EvoConfig = { ...DEFAULT_EVO, ...(flag('steady') ? STEADY_EVO : {}) };
+const base: EvoConfig = { ...DEFAULT_EVO, ...(flag('steady') ? STEADY_EVO : {}), ...(flag('pin') ? PIN_EVO : {}) };
 const hofSampling = arg('hof', base.hofSampling);
 if (hofSampling !== 'latest-half' && hofSampling !== 'uniform') throw new Error(`ARG-HOF: --hof is latest-half or uniform, not ${hofSampling}`);
 const evo: EvoConfig = {
@@ -126,15 +126,15 @@ const backend: Backend = {
 
 // ---- the run -----------------------------------------------------------------------------------------
 
-interface Point { gen: number; trainSeconds: number; vsRef: Tally; vsRefRate: number; vsStatueRate: number; stepsPerSecond: number }
+interface Point { gen: number; trainSeconds: number; vsRef: Tally; vsRefRate: number; vsStatueRate: number; stepsPerSecond: number; pinned?: true }
 
 async function main(): Promise<void> {
   const started = new Date();
-  const tag = evo.rescoreTop > 0 || evo.hofSampling === 'uniform' ? `${regime}-steady` : regime;
+  const tag = (evo.rescoreTop > 0 || evo.hofSampling === 'uniform' ? `${regime}-steady` : regime) + (evo.pinBest ? '-pin' : '');
   const runId = `${started.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z-${tag}-s${runSeed}`;
   const outDir = join(ROOT, 'out', runId);
   mkdirSync(outDir, { recursive: true });
-  console.log(`run ${runId}: regime ${regime}, sizes [${evo.sizes}], pop ${evo.popSize}, sigma ${evo.sigma}, hof ${evo.hofSampling}, rescore ${evo.rescoreTop}x${evo.rescoreMatches}, ${workersN} workers, budget ${budgetSeconds} s, ${TABLE_VERSION}`);
+  console.log(`run ${runId}: regime ${regime}, sizes [${evo.sizes}], pop ${evo.popSize}, sigma ${evo.sigma}, hof ${evo.hofSampling}, rescore ${evo.rescoreTop}x${evo.rescoreMatches}, pin ${evo.pinBest}, ${workersN} workers, budget ${budgetSeconds} s, ${TABLE_VERSION}`);
 
   const trainer = new Trainer(evo, runSeed, backend);
   const curve: Point[] = [];
@@ -158,10 +158,11 @@ async function main(): Promise<void> {
         gen: g.gen, trainSeconds: round(trainSeconds, 2), vsRef, vsRefRate: winRate(vsRef), vsStatueRate: winRate(vsStatue),
         stepsPerSecond: Math.round(stepsSinceEval / secondsSinceEval),
       };
+      if (trainer.offerEvaluated(g.champion, p.vsRefRate)) p.pinned = true;
       curve.push(p);
       stepsSinceEval = 0; secondsSinceEval = 0;
       writeFileSync(join(outDir, `gen-${g.gen}.json`), toCheckpoint(makeNet(evo.sizes, g.champion), g.gen, { runId, vsRefRate: p.vsRefRate }));
-      console.log(`gen ${String(g.gen).padStart(4)}  train ${p.trainSeconds.toFixed(1).padStart(6)} s  vs ref ${(100 * p.vsRefRate).toFixed(1).padStart(5)}% (${vsRef.wins}-${vsRef.losses}-${vsRef.draws})  vs statue ${(100 * p.vsStatueRate).toFixed(0).padStart(3)}%  ${(p.stepsPerSecond / 1e6).toFixed(2)} M steps/s`);
+      console.log(`gen ${String(g.gen).padStart(4)}  train ${p.trainSeconds.toFixed(1).padStart(6)} s  vs ref ${(100 * p.vsRefRate).toFixed(1).padStart(5)}% (${vsRef.wins}-${vsRef.losses}-${vsRef.draws})  vs statue ${(100 * p.vsStatueRate).toFixed(0).padStart(3)}%  ${(p.stepsPerSecond / 1e6).toFixed(2)} M steps/s${p.pinned ? '  pinned' : ''}`);
       if (p.vsRefRate >= EVAL.bar && result.reached !== true) {
         const confirm = await backend.evaluate(evo.sizes, g.champion, 'ref', evalSeeds(EVAL.confirmSeedBase, EVAL.confirmMatches));
         const rate = winRate(confirm);

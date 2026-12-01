@@ -11,7 +11,7 @@ import type { Net } from '../src/net.ts';
 import { fromCheckpoint, toCheckpoint } from '../src/checkpoint.ts';
 import { referenceBot, statueBot, REFERENCE_BOT_VERSION } from '../src/bots.ts';
 import { TABLE_VERSION } from '../src/config.ts';
-import { DEFAULT_EVO, STEADY_EVO } from '../src/evolve.ts';
+import { DEFAULT_EVO, STEADY_EVO, PIN_EVO } from '../src/evolve.ts';
 import type { EvoConfig } from '../src/evolve.ts';
 import { EVAL } from '../src/evaluate.ts';
 import { TrainingSession, defaultWorkers, PAGE_EVAL } from './training.ts';
@@ -107,6 +107,11 @@ function randomNet(): void {
 
 interface Listed { file: string; label: string; gen: number }
 let listed: Listed[] = [];
+// The last checkpoint file loaded, kept so both menus can offer it again.
+let loaded: { net: Net; label: string; short: string } | null = null;
+// What the top player's menu should show: a file dialog that is cancelled goes back to it.
+let shownOpponent = '';
+function showOpponent(v: string): void { opponentSel.value = v; shownOpponent = v; }
 
 async function fetchListed(k: number): Promise<Net> {
   const res = await fetch(`web/checkpoints/${listed[k].file}`);
@@ -126,6 +131,7 @@ function fillOpponents(): void {
     ...listed.map((c, k): [string, string] => [`ckpt:${k}`, c.label]),
     ...(session ? [['training', 'Training here: the best so far, as it improves'] as [string, string]] : []),
     ...snapshots.map((s, k): [string, string] => [`snap:${k}`, s.label]),
+    ...(loaded ? [['loaded', loaded.label] as [string, string]] : []),
     ['file', 'Load a checkpoint file…'],
     ['ref', `Reference bot (${REFERENCE_BOT_VERSION}, a script)`],
     ['statue', 'Statue (never moves)'],
@@ -136,9 +142,9 @@ async function chooseOpponent(v: string): Promise<void> {
   if (v === 'training') { trainFollow.checked = true; if (session?.best) follow(session.best); }
   else if (v.startsWith('snap:')) { const s = snapshots[Number(v.slice(5))]; useNet(makeNet(SIZES, new Float32Array(s.genome)), s.label); }
   else if (v === 'random') randomNet();
+  else if (v === 'loaded' && loaded) useNet(makeNet(loaded.net.sizes, new Float32Array(loaded.net.genome)), loaded.label);
   else if (v === 'ref') useScript(() => referenceBot(cfg), 'Reference bot');
   else if (v === 'statue') useScript(() => statueBot(cfg), 'Statue');
-  else if (v === 'file') fileInput.click();
   else if (v.startsWith('ckpt:')) {
     const k = Number(v.slice(5));
     try { useNet(await fetchListed(k), listed[k].label); } catch (e) { flash(`Could not load it: ${(e as Error).message}`); }
@@ -157,6 +163,7 @@ function fillBottom(): void {
     ['original', 'The top player as loaded, without your edits'],
     ...listed.map((c, k): [string, string] => [`ckpt:${k}`, `Generation ${c.gen} from the ladder`]),
     ...snapshots.map((s, k): [string, string] => [`snap:${k}`, s.label]),
+    ...(loaded ? [['loaded', loaded.label] as [string, string]] : []),
     ['ref', `Reference bot (${REFERENCE_BOT_VERSION})`],
     ['statue', 'Statue'],
   ]);
@@ -174,7 +181,8 @@ async function chooseBottom(v: string): Promise<void> {
   } else if (v.startsWith('snap:')) {
     const s = snapshots[Number(v.slice(5))];
     bottom = ai(netPolicy(makeNet(SIZES, new Float32Array(s.genome))), s.short);
-  } else if (v === 'ref') bottom = ai(referenceBot(cfg), 'Ref bot');
+  } else if (v === 'loaded' && loaded) bottom = ai(netPolicy(makeNet(loaded.net.sizes, new Float32Array(loaded.net.genome))), loaded.short);
+  else if (v === 'ref') bottom = ai(referenceBot(cfg), 'Ref bot');
   else if (v === 'statue') bottom = ai(statueBot(cfg), 'Statue');
   else if (v.startsWith('ckpt:')) {
     const k = Number(v.slice(5));
@@ -201,7 +209,8 @@ function clock(s: number): string {
 }
 
 function trainingEvo(method: string): EvoConfig {
-  return { ...DEFAULT_EVO, ...(method === 'steady' ? STEADY_EVO : {}), sizes: [...SIZES] };
+  const extra = method === 'pinned' ? { ...STEADY_EVO, ...PIN_EVO } : method === 'steady' ? STEADY_EVO : {};
+  return { ...DEFAULT_EVO, ...extra, sizes: [...SIZES] };
 }
 
 // Put the best so far on the top end. The first time, it becomes the top player; after that its weights
@@ -218,7 +227,7 @@ function follow(best: Best): void {
   }
   trainingNet = makeNet(SIZES, new Float32Array(best.genome));
   useNet(trainingNet, 'Training here: the best so far');
-  opponentSel.value = 'training';
+  showOpponent('training');
 }
 
 function onBest(best: Best): void {
@@ -253,7 +262,12 @@ function renderTraining(): void {
 trainStartBtn.addEventListener('click', () => {
   if (!session) {
     const method = trainMethodSel.value;
-    session = new TrainingSession(trainingEvo(method), (Date.now() >>> 0) ^ 0x5eed, defaultWorkers(), method);
+    try {
+      session = new TrainingSession(trainingEvo(method), (Date.now() >>> 0) ^ 0x5eed, defaultWorkers(), method);
+    } catch (e) {
+      trainStatus.textContent = `Training cannot start in this browser: it needs Web Workers that load modules. (${(e as Error).message})`;
+      return;
+    }
     session.onUpdate = renderTraining;
     session.onBest = onBest;
     trainMethodSel.disabled = true;
@@ -298,8 +312,12 @@ trainSaveBtn.addEventListener('click', () => {
 });
 
 opponentSel.addEventListener('change', () => {
-  if (opponentSel.value !== 'training') trainFollow.checked = false; // picking another top player stops following
-  void chooseOpponent(opponentSel.value);
+  const v = opponentSel.value;
+  // The file dialog does not change the top player until a file is loaded, so the menu stays as it was.
+  if (v === 'file') { opponentSel.value = shownOpponent; fileInput.click(); return; }
+  if (v !== 'training') trainFollow.checked = false; // picking another top player stops following
+  shownOpponent = v;
+  void chooseOpponent(v);
 });
 rerollBtn.addEventListener('click', randomNet);
 fileInput.addEventListener('change', async () => {
@@ -307,7 +325,12 @@ fileInput.addEventListener('change', async () => {
   if (!f) return;
   try {
     const { net, generation } = fromCheckpoint(await f.text());
-    useNet(net, `${f.name} (generation ${generation})`);
+    loaded = { net, label: `Loaded: ${f.name} (generation ${generation})`, short: `Gen ${generation}` };
+    trainFollow.checked = false;
+    fillOpponents();
+    fillBottom();
+    showOpponent('loaded');
+    useNet(makeNet(net.sizes, new Float32Array(net.genome)), loaded.label);
   } catch (e) { flash(`Refused: ${(e as Error).message}`); }
   fileInput.value = '';
 });
@@ -613,10 +636,24 @@ async function start(): Promise<void> {
   fillOpponents();
   fillBottom();
   drawChart(trainChart, [], EVAL.bar, null);
-  if (listed.length) { opponentSel.value = `ckpt:${listed.length - 1}`; await chooseOpponent(opponentSel.value); }
-  else { opponentSel.value = 'random'; randomNet(); }
+  if (listed.length) { showOpponent(`ckpt:${listed.length - 1}`); await chooseOpponent(opponentSel.value); }
+  else { showOpponent('random'); randomNet(); }
   fit();
   requestAnimationFrame(frame);
+  void showBuild();
+}
+
+// On GitHub Pages the deploy writes BUILD, naming the commit the site was built from; a local preview has none.
+async function showBuild(): Promise<void> {
+  try {
+    const res = await fetch('BUILD', { cache: 'no-store' });
+    const sha = res.ok ? /([0-9a-f]{40})/.exec(await res.text())?.[1] : undefined;
+    if (!sha) return;
+    const a = document.createElement('a');
+    a.href = `https://github.com/loganw234/ML-AirHockey/commit/${sha}`;
+    a.textContent = sha.slice(0, 7);
+    byId('build').replaceChildren('Built from commit ', a, '.');
+  } catch { /* no BUILD: nothing to show */ }
 }
 
 void start();

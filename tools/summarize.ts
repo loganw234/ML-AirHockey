@@ -1,5 +1,6 @@
 // Prints the run record (records/runs.jsonl) as a table. The record is the source; this only reads it.
-//   node tools/summarize.ts [--curve <run id>]
+//   node tools/summarize.ts [--curve <run id>] [--protocol docs/PINNED.md] [--steady]
+// --steady is short for --protocol docs/STEADY.md.
 
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,21 +10,42 @@ if (!existsSync(path)) { console.log('no runs recorded yet (records/runs.jsonl i
 const runs = readFileSync(path, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
 
 const ci = process.argv.indexOf('--curve');
-if (process.argv.includes('--steady')) {
-  // docs/STEADY.md's measures, from each run made under that protocol.
-  console.log('run id | arm | reached 70% at (train s) | drops > 20 points | worst drop | held >= 40% after first >= 50% | gens/s | M steps/s');
-  console.log('---|---|---|---|---|---|---|---');
-  // Only runs made as the protocol says: the full 480 s, not stopping at the bar. That leaves out smoke runs.
-  for (const r of runs.filter((x) => x.protocol === 'docs/STEADY.md' && x.budgetSeconds === 480 && x.stopAtBar === false)) {
+const pi = process.argv.indexOf('--protocol');
+const protocol = process.argv.includes('--steady') ? 'docs/STEADY.md' : pi >= 0 ? process.argv[pi + 1] : '';
+if (protocol) {
+  // The measures of docs/STEADY.md and docs/PINNED.md, from each run made under the protocol named. Only
+  // runs made as those protocols say: the full 480 s, not stopping at the bar. That leaves out smoke runs.
+  const made = runs.filter((x) => x.protocol === protocol && x.budgetSeconds === 480 && x.stopAtBar === false);
+  if (made.length === 0) { console.log(`no 480 s runs recorded under ${protocol}`); process.exit(0); }
+  console.log('run id | arm | reached 70% at (train s) | confirmed | drops > 20 points | worst drop | held >= 40% after first >= 50% | best | mean of last 5 | gens/s | M steps/s');
+  console.log('---|---|---|---|---|---|---|---|---|---|---');
+  const arms = new Map<string, { drops: number; held: number; after: number; times: number[] }>();
+  for (const r of made) {
     const rates: number[] = r.curve.map((p: { vsRefRate: number }) => 100 * p.vsRefRate);
     let drops = 0, worst = 0;
     for (let k = 1; k < rates.length; k++) { const d = rates[k - 1] - rates[k]; if (d > 20) drops++; worst = Math.max(worst, d); }
     const first50 = rates.findIndex((v) => v >= 50);
     const after = first50 >= 0 ? rates.slice(first50 + 1) : [];
-    const held = after.length ? `${Math.round((100 * after.filter((v) => v >= 40).length) / after.length)}% of ${after.length}` : 'never reached 50%';
-    const arm = r.evo.rescoreTop > 0 ? 'steady' : 'baseline';
+    const heldN = after.filter((v) => v >= 40).length;
+    const held = after.length ? `${Math.round((100 * heldN) / after.length)}% of ${after.length}` : 'never reached 50%';
+    const last5 = rates.slice(-5);
+    const arm = r.evo.pinBest ? 'pinned' : r.evo.rescoreTop > 0 ? 'steady' : 'baseline';
     const reached = r.result.reached ? String(r.result.trainSeconds) : 'not reached';
-    console.log(`${r.runId} | ${arm} | ${reached} | ${drops} | ${worst.toFixed(1)} | ${held} | ${(r.totals.generations / r.totals.trainSeconds).toFixed(2)} | ${(r.totals.steps / r.totals.trainSeconds / 1e6).toFixed(2)}`);
+    const confirmed = r.result.reached ? `${(100 * r.result.confirmRate).toFixed(1)}%` : '';
+    console.log(`${r.runId} | ${arm} | ${reached} | ${confirmed} | ${drops} | ${worst.toFixed(1)} | ${held} | ${Math.max(...rates).toFixed(1)}% | ${(last5.reduce((a, b) => a + b, 0) / last5.length).toFixed(1)}% | ${(r.totals.generations / r.totals.trainSeconds).toFixed(2)} | ${(r.totals.steps / r.totals.trainSeconds / 1e6).toFixed(2)}`);
+    const a = arms.get(arm) ?? { drops: 0, held: 0, after: 0, times: [] };
+    a.drops += drops; a.held += heldN; a.after += after.length;
+    a.times.push(r.result.reached ? r.result.trainSeconds : Infinity); // a run that did not reach is slower than any that did
+    arms.set(arm, a);
+  }
+  console.log('');
+  console.log('arm | runs | drops > 20 points, in total | held, pooled | median time to a confirmed 70% (train s)');
+  console.log('---|---|---|---|---');
+  for (const [arm, a] of arms) {
+    const t = [...a.times].sort((x, y) => x - y);
+    const median = t.length % 2 ? t[(t.length - 1) / 2] : (t[t.length / 2 - 1] + t[t.length / 2]) / 2;
+    const held = a.after ? `${(100 * a.held / a.after).toFixed(1)}% (${a.held} of ${a.after})` : 'never reached 50%';
+    console.log(`${arm} | ${a.times.length} | ${a.drops} | ${held} | ${Number.isFinite(median) ? median : 'not reached'}`);
   }
 } else if (ci >= 0) {
   const id = process.argv[ci + 1];

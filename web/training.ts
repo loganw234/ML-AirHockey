@@ -129,6 +129,7 @@ export class TrainingSession {
   private async evaluate(champion: Float32Array, gen: number): Promise<void> {
     const t = await this.pool.evaluate(this.evo.sizes, champion, 'ref', evalSeeds(EVAL.seedBase, PAGE_EVAL.matches));
     const rate = winRate(t);
+    this.trainer.offerEvaluated(champion, rate); // pins it if the method pins the best and it is the best
     this.stepsPerSecond = this.secondsSince > 0 ? this.stepsSince / this.secondsSince : 0;
     this.stepsSince = 0; this.secondsSince = 0;
     if (!this.best || rate > this.best.rate) {

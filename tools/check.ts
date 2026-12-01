@@ -38,8 +38,8 @@ import { Trainer, flatten } from '../src/trainer.ts';
 import type { Backend } from '../src/trainer.ts';
 import { handle } from '../src/workerCore.ts';
 import type { PlayReply, EvalReply } from '../src/workerCore.ts';
-import { DEFAULT_EVO, STEADY_EVO } from '../src/evolve.ts';
-import type { EvoConfig } from '../src/evolve.ts';
+import { DEFAULT_EVO, STEADY_EVO, PIN_EVO, OPP_HOF, hofInsert } from '../src/evolve.ts';
+import type { EvoConfig, Task } from '../src/evolve.ts';
 
 interface Verdict { ok: boolean; code: string; detail: string }
 const pass = (detail: string): Verdict => ({ ok: true, code: 'OK', detail });
@@ -551,9 +551,10 @@ function explainGate(idx: WeightIndex): Verdict {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// trainer: the shared training loop (src/trainer.ts) is repeatable, seed for seed, in both of its modes;
-// "steady" re-scores from its second generation on; and the champion always survives into the next
-// population.
+// trainer: the shared training loop (src/trainer.ts) is repeatable, seed for seed, in each of its modes;
+// "steady" re-scores from its second generation on; the champion always survives into the next
+// population; and a pinned champion is played by every genome in every generation after it is pinned,
+// long after the hall of fame has turned over, and is replaced only by a better evaluation.
 
 function inProcess(noise: boolean): Backend {
   return {
@@ -571,29 +572,66 @@ function inProcess(noise: boolean): Backend {
   };
 }
 
-async function trainerGate(backend: () => Backend): Promise<Verdict> {
+type MakeTrainer = (evo: EvoConfig, seed: number, backend: Backend) => Trainer;
+const realTrainer: MakeTrainer = (evo, seed, backend) => new Trainer(evo, seed, backend);
+
+// Planted fault: "add the best champion to the hall of fame" done the short way, into the hall of fame
+// itself. There it is one opponent among many, and a few generations of new champions evict it.
+class HallPinTrainer extends Trainer {
+  offerEvaluated(genome: Float32Array, rate: number): boolean {
+    if (!this.evo.pinBest || !(rate > this.pinnedRate)) return false;
+    this.pinnedRate = rate;
+    hofInsert(this.hof, genome, this.evo, makeRng(1));
+    return true;
+  }
+}
+
+const bitsOf = (a: Float32Array) => Array.from(new Uint32Array(a.buffer, a.byteOffset, a.length)).join(',');
+
+async function trainerGate(backend: () => Backend, make: MakeTrainer = realTrainer): Promise<Verdict> {
   const small: EvoConfig = { ...DEFAULT_EVO, sizes: [NUM_INPUTS, 4, NUM_OUTPUTS], popSize: 12, eliteCount: 2, parentPool: 4, matchesPerEval: 2, trainMaxSeconds: 4 };
-  const modes: [string, EvoConfig][] = [['default', small], ['steady', { ...small, ...STEADY_EVO, rescoreTop: 4, rescoreMatches: 3 }]];
-  const gens = 4;
-  for (const [mode, evo] of modes) {
+  const steady: EvoConfig = { ...small, ...STEADY_EVO, rescoreTop: 4, rescoreMatches: 3 };
+  // A hall of fame of 3 turns over within a few generations, so a pin kept there would be gone by the end.
+  const modes: [string, EvoConfig, number][] = [['default', small, 4], ['steady', steady, 4], ['pinned', { ...steady, ...PIN_EVO, hofSize: 3 }, 7]];
+  for (const [mode, evo, gens] of modes) {
     const runs: string[][] = [];
     for (let rep = 0; rep < 2; rep++) {
-      const t = new Trainer(evo, 5, backend());
+      const inner = backend();
+      const calls: { opponents: Float32Array[]; tasks: Task[] }[] = [];
+      const spy: Backend = {
+        play: (e, len, pop, opponents, tasks) => { calls.push({ opponents, tasks }); return inner.play(e, len, pop, opponents, tasks); },
+        evaluate: (sizes, genome, opponent, seeds) => inner.evaluate(sizes, genome, opponent, seeds),
+      };
+      const t = make(evo, 5, spy);
       const champs: string[] = [];
+      let pin = '';
       for (let g = 0; g < gens; g++) {
+        calls.length = 0;
         const out = await t.generation();
-        if (mode === 'steady' && g > 0 && !out.rescored) return fail('TRAINER-INERT', `steady did not re-score at generation ${g}`);
+        if (mode !== 'default' && g > 0 && !out.rescored) return fail('TRAINER-INERT', `${mode} did not re-score at generation ${g}`);
         if (mode === 'default' && out.rescored) return fail('TRAINER-INERT', 'the default mode re-scored');
-        const bits = (a: Float32Array) => Array.from(new Uint32Array(a.buffer, a.byteOffset, a.length)).join(',');
-        const c = bits(out.champion);
-        if (!t.pop.some((g2) => bits(g2) === c)) return fail('CHAMPION-LOST', `${mode}: generation ${g}'s champion is not in the next population`);
+        const c = bitsOf(out.champion);
+        if (!t.pop.some((g2) => bitsOf(g2) === c)) return fail('CHAMPION-LOST', `${mode}: generation ${g}'s champion is not in the next population`);
         champs.push(c);
+        if (pin) {
+          for (const [k, call] of calls.entries()) {
+            const who = new Set(call.tasks.map((tk) => tk.individual));
+            const met = new Set(call.tasks.filter((tk) => tk.oppKind === OPP_HOF && bitsOf(call.opponents[tk.oppIndex]) === pin).map((tk) => tk.individual));
+            const missed = [...who].filter((i) => !met.has(i)).length;
+            if (missed > 0) return fail('PIN-UNPLAYED', `generation ${g}: ${missed} of ${who.size} genomes ${k === 0 ? 'in training' : 'on the re-scoring panel'} never played the pinned champion`);
+          }
+        }
+        if (mode === 'pinned' && g === 0) {
+          if (!t.offerEvaluated(out.champion, 0.5)) return fail('PIN-REFUSED', 'the first evaluated champion was not pinned');
+          if (t.offerEvaluated(t.pop[evo.popSize - 1], 0.4)) return fail('PIN-REPLACED', 'a worse evaluation replaced the pinned champion');
+          pin = c;
+        } else if (mode !== 'pinned' && t.offerEvaluated(out.champion, 0.5)) return fail('PIN-UNASKED', `${mode} pinned a champion without pinBest`);
       }
       runs.push(champs);
     }
     if (runs[0].some((c, g) => c !== runs[1][g])) return fail('TRAINER-NONDETERMINISTIC', `${mode}: the same seed gave different champions`);
   }
-  return pass(`${gens} generations in each mode, twice: the same champions both times, re-scoring only in steady, every champion carried over`);
+  return pass('each mode twice: the same champions both times, re-scoring only in steady and pinned, every champion carried over, the pinned champion played by every genome for 6 generations past a hall of fame of 3');
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -646,7 +684,12 @@ const CHECKS: Check[] = [
   { name: 'determinism', gate: () => determinismGate(fixedNet), controls: [{ name: 'unseeded-jitter', expect: 'NONDETERMINISTIC', run: () => determinismGate(jitteryNet) }] },
   { name: 'layout', gate: () => layoutGate(weightIndex), controls: [{ name: 'transposed-index', expect: 'LAYOUT-WRONG', run: () => layoutGate(transposedIndex) }] },
   { name: 'explain', gate: () => explainGate(weightIndex), controls: [{ name: 'transposed-index', expect: 'EXPLAIN-WRONG', run: () => explainGate(transposedIndex) }] },
-  { name: 'trainer', gate: () => trainerGate(() => inProcess(false)), controls: [{ name: 'unseeded-fitness', expect: 'TRAINER-NONDETERMINISTIC', run: () => trainerGate(() => inProcess(true)) }] },
+  {
+    name: 'trainer', gate: () => trainerGate(() => inProcess(false)), controls: [
+      { name: 'unseeded-fitness', expect: 'TRAINER-NONDETERMINISTIC', run: () => trainerGate(() => inProcess(true)) },
+      { name: 'pin-in-hall', expect: 'PIN-UNPLAYED', run: () => trainerGate(() => inProcess(false), (e, s, b) => new HallPinTrainer(e, s, b)) },
+    ],
+  },
   { name: 'live-equals-batch', gate: () => liveGate(DEFAULT_SIM), controls: [{ name: 'possession-drift', expect: 'LIVE-DIVERGES', run: () => liveGate({ ...DEFAULT_SIM, possessionSeconds: DEFAULT_SIM.possessionSeconds + 1 }) }] },
   {
     name: 'build', gate: () => buildGate({}), controls: [
